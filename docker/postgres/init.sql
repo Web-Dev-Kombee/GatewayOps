@@ -39,6 +39,7 @@ CREATE INDEX idx_api_logs_created_at ON api_logs(created_at);
 CREATE INDEX idx_api_logs_service_id ON api_logs(service_id);
 CREATE INDEX idx_api_logs_status_code ON api_logs(status_code);
 CREATE INDEX idx_api_logs_user_id ON api_logs(user_id);
+CREATE INDEX idx_api_logs_service_status_created ON api_logs(service_id, status_code, created_at);
 
 CREATE TABLE auth_events (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -65,6 +66,22 @@ CREATE TABLE rate_limit_violations (
 );
 
 CREATE INDEX idx_rate_limit_violations_created_at ON rate_limit_violations(created_at);
+
+-- Notify the API when metrics source data changes so it can invalidate its cache.
+-- Statement-level: one notification per statement, delivered on commit.
+CREATE OR REPLACE FUNCTION notify_metrics_data_changed() RETURNS trigger AS $$
+BEGIN
+  PERFORM pg_notify('metrics_data_changed', TG_TABLE_NAME);
+  RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER api_logs_metrics_changed AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON api_logs
+  FOR EACH STATEMENT EXECUTE FUNCTION notify_metrics_data_changed();
+CREATE TRIGGER auth_events_metrics_changed AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON auth_events
+  FOR EACH STATEMENT EXECUTE FUNCTION notify_metrics_data_changed();
+CREATE TRIGGER rate_limit_violations_metrics_changed AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON rate_limit_violations
+  FOR EACH STATEMENT EXECUTE FUNCTION notify_metrics_data_changed();
 
 -- SEED DATA
 

@@ -10,51 +10,48 @@ import { ServiceDistributionChart } from '../components/dashboard/ServiceDistrib
 import { DateRangePicker } from '../components/ui/DateRangePicker';
 import { Spinner } from '../components/ui/Spinner';
 import { api } from '../lib/api';
+import { useDashboardMetrics, dashboardQueryOptions } from '../hooks/useDashboardMetrics';
+
+type DateRange = { from?: string; to?: string };
 
 export default function Dashboard() {
-  const now = new Date();
-  const twentyFourHoursAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-  const fromDefault = twentyFourHoursAgo.toISOString();
-  const toDefault = now.toISOString();
+  // Default: no range = all data. Cards and charts then cover every record, so
+  // Total Requests equals SELECT COUNT(*) FROM api_logs. Picking dates narrows
+  // every component to the same range at once.
+  const [dateRange, setDateRange] = useState<DateRange>({});
+  const { from, to } = dateRange;
 
-  const [dateRange, setDateRange] = useState({ from: fromDefault, to: toDefault });
+  const summaryQuery = useDashboardMetrics(from, to);
 
-  const summaryQuery = useQuery({
-    queryKey: ['metrics', 'summary'],
-    queryFn: async () => {
-      const response = await api.get('/metrics/summary');
-      return response.data.data;
-    },
-  });
-
+  // Every query keys on the same { from, to } and shares refresh options,
+  // so no component can show a different range or an older snapshot.
   const requestsQuery = useQuery({
-    queryKey: ['metrics', 'requests-over-time', dateRange.from, dateRange.to],
+    queryKey: ['metrics', 'requests-over-time', from ?? null, to ?? null],
     queryFn: async () => {
       const response = await api.get('/metrics/requests-over-time', {
-        params: { interval: 'hour', from: dateRange.from, to: dateRange.to },
+        params: { interval: 'hour', from, to },
       });
       return response.data.data || [];
     },
+    ...dashboardQueryOptions,
   });
 
   const errorTrendsQuery = useQuery({
-    queryKey: ['metrics', 'error-trends', dateRange.from, dateRange.to],
+    queryKey: ['metrics', 'error-trends', from ?? null, to ?? null],
     queryFn: async () => {
-      const response = await api.get('/metrics/error-trends', {
-        params: { from: dateRange.from, to: dateRange.to },
-      });
+      const response = await api.get('/metrics/error-trends', { params: { from, to } });
       return response.data.data || [];
     },
+    ...dashboardQueryOptions,
   });
 
   const serviceDistributionQuery = useQuery({
-    queryKey: ['metrics', 'service-distribution', dateRange.from, dateRange.to],
+    queryKey: ['metrics', 'service-distribution', from ?? null, to ?? null],
     queryFn: async () => {
-      const response = await api.get('/metrics/service-distribution', {
-        params: { from: dateRange.from, to: dateRange.to },
-      });
+      const response = await api.get('/metrics/service-distribution', { params: { from, to } });
       return response.data.data || [];
     },
+    ...dashboardQueryOptions,
   });
 
   const summary = summaryQuery.data || {};
@@ -64,9 +61,9 @@ export default function Dashboard() {
       <div className="mb-8">
         <h1 className="text-3xl font-bold text-white mb-4">Dashboard</h1>
         <DateRangePicker
-          from={dateRange.from}
-          to={dateRange.to}
-          onRangeChange={(from, to) => setDateRange({ from, to })}
+          from={from}
+          to={to}
+          onRangeChange={(newFrom, newTo) => setDateRange({ from: newFrom, to: newTo })}
         />
       </div>
 

@@ -1,6 +1,7 @@
 import { db } from '../config/database';
 import { AuthEvent } from '../types';
 import { PaginationMeta } from '../dto/pagination.dto';
+import { LOGIN_FAILURE_EVENT_TYPES } from '../constants/authEvents';
 
 export class AuthRepository {
   async getStats(from?: string, to?: string): Promise<any> {
@@ -8,31 +9,33 @@ export class AuthRepository {
     if (from && to) {
       successQuery = successQuery.whereBetween('created_at', [from, to]);
     }
-    const successResult = await successQuery.count('*').first() as any;
+    const successResult = await successQuery.count('* as count').first() as any;
 
-    let failureQuery = db('auth_events').where('event_type', 'login_failure');
+    // Failures are recorded under more than one event_type; count all of them.
+    let failureQuery = db('auth_events').whereIn('event_type', LOGIN_FAILURE_EVENT_TYPES);
     if (from && to) {
       failureQuery = failureQuery.whereBetween('created_at', [from, to]);
     }
-    const failureResult = await failureQuery.count('*').first() as any;
+    const failureResult = await failureQuery.count('* as count').first() as any;
 
     let invalidQuery = db('auth_events').where('event_type', 'token_invalid');
     if (from && to) {
       invalidQuery = invalidQuery.whereBetween('created_at', [from, to]);
     }
-    const invalidResult = await invalidQuery.count('*').first() as any;
+    const invalidResult = await invalidQuery.count('* as count').first() as any;
 
     let expiredQuery = db('auth_events').where('event_type', 'token_expired');
     if (from && to) {
       expiredQuery = expiredQuery.whereBetween('created_at', [from, to]);
     }
-    const expiredResult = await expiredQuery.count('*').first() as any;
+    const expiredResult = await expiredQuery.count('* as count').first() as any;
 
+    // pg returns COUNT(*) as a string.
     return {
-      successful_logins: successResult.count,
-      failed_logins: failureResult.count,
-      token_invalid: invalidResult.count,
-      token_expired: expiredResult.count,
+      successful_logins: Number(successResult?.count ?? 0),
+      failed_logins: Number(failureResult?.count ?? 0),
+      token_invalid: Number(invalidResult?.count ?? 0),
+      token_expired: Number(expiredResult?.count ?? 0),
     };
   }
 

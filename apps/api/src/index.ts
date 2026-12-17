@@ -2,6 +2,7 @@ import { db } from './config/database';
 import { env } from './config/env';
 import redis from './config/redis';
 import { createApp } from './app';
+import { startMetricsCacheInvalidator } from './services/metricsCacheInvalidator';
 
 async function main() {
   try {
@@ -19,6 +20,8 @@ async function main() {
       await db.seed.run();
       console.log('Seeds completed');
     }
+
+    startMetricsCacheInvalidator();
 
     const app = createApp();
     const port = env.PORT;
