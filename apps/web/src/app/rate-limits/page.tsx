@@ -35,7 +35,10 @@ export default function RateLimitsPage() {
         <DateRangePicker
           from={dateRange.from}
           to={dateRange.to}
-          onRangeChange={(from, to) => setDateRange({ from, to })}
+          // These endpoints need both bounds: a cleared field keeps its previous value.
+          onRangeChange={(from, to) =>
+            setDateRange((prev) => ({ from: from ?? prev.from, to: to ?? prev.to }))
+          }
         />
       </div>
 

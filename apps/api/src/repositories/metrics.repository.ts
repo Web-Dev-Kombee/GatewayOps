@@ -1,58 +1,61 @@
+import { Knex } from 'knex';
 import { db } from '../config/database';
 import { MetricsSummary, TimeSeriesDataPoint, ServiceDistribution } from '../dto/metrics.dto';
+import { LOGIN_FAILURE_EVENT_TYPES } from '../constants/authEvents';
+
+/**
+ * The single definition of a date range for every dashboard metric (cards and charts),
+ * so they always cover exactly the same rows. Each bound is optional and inclusive.
+ */
+function applyRange<T extends Knex.QueryBuilder>(query: T, column: string, from?: string, to?: string): T {
+  if (from) query.where(column, '>=', from);
+  if (to) query.where(column, '<=', to);
+  return query;
+}
 
 export class MetricsRepository {
   async getSummary(from?: string, to?: string): Promise<MetricsSummary> {
     let query = db('api_logs');
 
-    if (from && to) {
-      query = query.whereBetween('created_at', [from, to]);
-    }
+    query = applyRange(query, 'created_at', from, to);
 
-    const countResult = await query.clone().count('*').first() as any;
-    const totalRequests = countResult.count;
+    // pg returns COUNT(*) as bigint -> string; convert explicitly.
+    const countResult = await query.clone().count('* as count').first() as any;
+    const totalRequests = Number(countResult?.count ?? 0);
 
     let failedQuery = db('api_logs');
-    if (from && to) {
-      failedQuery = failedQuery.whereBetween('created_at', [from, to]);
-    }
+    failedQuery = applyRange(failedQuery, 'created_at', from, to);
     const failedResult = await failedQuery
       .where('status_code', '>=', 400)
-      .count('*')
+      .count('* as count')
       .first() as any;
-    const failedRequests = failedResult.count;
+    const failedRequests = Number(failedResult?.count ?? 0);
 
     const successRate = totalRequests > 0 
       ? Math.round((totalRequests - failedRequests) / totalRequests * 100)
       : 100;
 
     let authFailuresQuery = db('auth_events')
-      .where('event_type', 'login_failure');
-    if (from && to) {
-      authFailuresQuery = authFailuresQuery.whereBetween('created_at', [from, to]);
-    }
-    const authFailures = await authFailuresQuery.count('*').first() as any;
+      .whereIn('event_type', LOGIN_FAILURE_EVENT_TYPES);
+    authFailuresQuery = applyRange(authFailuresQuery, 'created_at', from, to);
+    const authFailures = await authFailuresQuery.count('* as count').first() as any;
 
     let latencyQuery = db('api_logs');
-    if (from && to) {
-      latencyQuery = latencyQuery.whereBetween('created_at', [from, to]);
-    }
+    latencyQuery = applyRange(latencyQuery, 'created_at', from, to);
     const latencyResult = await latencyQuery.avg('latency_ms').first() as any;
     const avgResponseTime = Math.round(latencyResult.avg || 0);
 
     let violationsQuery = db('rate_limit_violations');
-    if (from && to) {
-      violationsQuery = violationsQuery.whereBetween('created_at', [from, to]);
-    }
-    const violations = await violationsQuery.count('*').first() as any;
+    violationsQuery = applyRange(violationsQuery, 'created_at', from, to);
+    const violations = await violationsQuery.count('* as count').first() as any;
 
     return {
       total_requests: totalRequests,
       failed_requests: failedRequests,
       success_rate: successRate,
-      auth_failures: authFailures.count,
+      auth_failures: Number(authFailures?.count ?? 0),
       avg_response_time: avgResponseTime,
-      rate_limit_violations: violations.count,
+      rate_limit_violations: Number(violations?.count ?? 0),
     };
   }
 
@@ -66,9 +69,7 @@ export class MetricsRepository {
       .select(db.raw(`DATE_TRUNC('${truncInterval}', created_at) as timestamp`))
       .count('* as value');
 
-    if (from && to) {
-      query = query.whereBetween('created_at', [from, to]);
-    }
+    query = applyRange(query, 'created_at', from, to);
 
     const result = await query
       .groupByRaw(`DATE_TRUNC('${truncInterval}', created_at)`)
@@ -86,9 +87,7 @@ export class MetricsRepository {
       .count('* as value')
       .where('status_code', '>=', 400);
 
-    if (from && to) {
-      query = query.whereBetween('created_at', [from, to]);
-    }
+    query = applyRange(query, 'created_at', from, to);
 
     const result = await query
       .groupByRaw(`DATE_TRUNC('hour', created_at)`)
@@ -107,9 +106,7 @@ export class MetricsRepository {
       .count('api_logs.id as request_count')
       .groupBy('services.name');
 
-    if (from && to) {
-      query = query.whereBetween('api_logs.created_at', [from, to]);
-    }
+    query = applyRange(query, 'api_logs.created_at', from, to);
 
     const results = await query.orderBy('request_count', 'desc');
 

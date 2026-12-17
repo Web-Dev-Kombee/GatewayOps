@@ -1,6 +1,20 @@
 import { db } from '../config/database';
 import { RateLimitViolation } from '../types';
 
+const DEFAULT_WINDOW_SECONDS = 3600;
+
+/**
+ * Requests per minute over a window of any length, to 2 decimal places.
+ * Minutes are fractional: 1000 requests in 90s is 1000 / 1.5 = 666.67, not 1000 / 1.
+ */
+export function calculateRpm(totalRequests: number, windowSeconds: number): number {
+  if (!Number.isFinite(totalRequests) || !Number.isFinite(windowSeconds) || windowSeconds <= 0) {
+    return 0;
+  }
+  const rpm = totalRequests / (windowSeconds / 60);
+  return Math.round(rpm * 100) / 100;
+}
+
 export class RateLimitsRepository {
   async getSummary(from?: string, to?: string): Promise<any> {
     let query = db('rate_limit_violations');
@@ -8,24 +22,27 @@ export class RateLimitsRepository {
       query = query.whereBetween('created_at', [from, to]);
     }
 
-    const totalViolations = await query.clone().count('*').first() as any;
+    const totalViolations = await query.clone().count('* as count').first() as any;
 
-    let requestsQuery = db('rate_limit_violations');
-    if (from && to) {
-      requestsQuery = requestsQuery.whereBetween('window_start', [from, to]);
-    }
-    const requestsResult = await requestsQuery.sum('request_count').first() as any;
-    const totalRequests = requestsResult.sum || 0;
+    // Without a range, use the last hour for BOTH the request sum and the divisor:
+    // summing all-time requests but dividing by 60 minutes inflates RPM.
+    const windowEnd = from && to ? new Date(to) : new Date();
+    const windowStart = from && to
+      ? new Date(from)
+      : new Date(windowEnd.getTime() - DEFAULT_WINDOW_SECONDS * 1000);
 
-    const windowSeconds = from && to 
-      ? (new Date(to).getTime() - new Date(from).getTime()) / 1000
-      : 3600;
-    const totalMinutes = Math.floor(windowSeconds / 60);
-    const rpm = totalMinutes > 0 ? Math.floor(totalRequests / totalMinutes) : 0;
+    const requestsResult = await db('rate_limit_violations')
+      .whereBetween('window_start', [windowStart, windowEnd])
+      .sum('request_count as sum')
+      .first() as any;
+    // SUM() of an integer column comes back from pg as a string.
+    const totalRequests = Number(requestsResult?.sum ?? 0);
+
+    const windowSeconds = (windowEnd.getTime() - windowStart.getTime()) / 1000;
 
     return {
-      total_violations: totalViolations.count,
-      requests_per_minute: rpm,
+      total_violations: Number(totalViolations?.count ?? 0),
+      requests_per_minute: calculateRpm(totalRequests, windowSeconds),
       peak_rpm: 0,
     };
   }
