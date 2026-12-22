@@ -10,14 +10,13 @@ export class LogsRepository {
     let query = db('api_logs');
 
     if (service) {
-      const serviceRecord = await db('services').where('slug', service).first();
-      if (serviceRecord) {
-        query = query.where('service_id', serviceRecord.id);
-      }
+      query = query.where('service_id', db('services').select('id').where('slug', service));
     }
 
     if (statusCode) {
-      query = query.orWhere('status_code', statusCode);
+      query = statusCode >= 1 && statusCode <= 5
+        ? query.whereBetween('status_code', [statusCode * 100, statusCode * 100 + 99])
+        : query.where('status_code', statusCode);
     }
 
     if (from && to) {
