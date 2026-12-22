@@ -36,9 +36,11 @@ export class LogsRepository {
       .limit(limit)
       .offset(offset);
 
+    const serviceIds = [...new Set(logs.map((log) => log.service_id))];
+    const services = await db('services').select('id', 'name').whereIn('id', serviceIds);
+    const serviceNames = new Map(services.map((record) => [record.id, record.name]));
     for (const log of logs) {
-      const service = await db('services').where('id', log.service_id).first();
-      (log as any).service_name = service?.name;
+      log.service_name = serviceNames.get(log.service_id);
     }
 
     return {
