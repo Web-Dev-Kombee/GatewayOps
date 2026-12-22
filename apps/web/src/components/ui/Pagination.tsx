@@ -21,7 +21,7 @@ export function Pagination({ page, pages, onPageChange }: PaginationProps) {
       </span>
       <button
         onClick={() => onPageChange(Math.min(pages, page + 1))}
-        disabled={page === pages}
+        disabled={page >= pages}
         className="px-4 py-2 bg-slate-700 text-white rounded disabled:opacity-50 disabled:cursor-not-allowed"
       >
         Next

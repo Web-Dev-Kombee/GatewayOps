@@ -28,11 +28,13 @@ export class LogsRepository {
       query = query.where('endpoint', 'like', `%${search}%`);
     }
 
-    const total = await query.clone().count('* as count').first() as any;
-    const offset = page * limit;
+    const countResult = await query.clone().count('* as count').first() as any;
+    const total = Number(countResult.count);
+    const offset = (page - 1) * limit;
 
     const logs = await query
       .orderBy('created_at', 'desc')
+      .orderBy('id', 'desc')
       .limit(limit)
       .offset(offset);
 
@@ -42,12 +44,12 @@ export class LogsRepository {
     }
 
     return {
-      logs: logs as ApiLog[],
+      data: logs as ApiLog[],
       meta: {
         page,
         limit,
-        total: total.count,
-        pages: Math.ceil(total.count / limit),
+        total,
+        pages: Math.ceil(total / limit),
       } as PaginationMeta,
     };
   }

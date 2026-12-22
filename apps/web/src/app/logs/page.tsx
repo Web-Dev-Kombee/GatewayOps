@@ -14,6 +14,11 @@ export default function LogsPage() {
   const [filters, setFilters] = useState({});
   const limit = 10;
 
+  const handleFilterChange = (newFilters: typeof filters) => {
+    setFilters(newFilters);
+    setPage(1);
+  };
+
   const servicesQuery = useQuery({
     queryKey: ['services'],
     queryFn: async () => {
@@ -43,7 +48,7 @@ export default function LogsPage() {
         <Spinner />
       ) : (
         <>
-          <LogFilters onFilterChange={setFilters} services={servicesQuery.data || []} />
+          <LogFilters onFilterChange={handleFilterChange} services={servicesQuery.data || []} />
           
           {logsQuery.isLoading ? (
             <Spinner />
