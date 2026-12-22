@@ -20,8 +20,7 @@ export class RateLimitsRepository {
     const windowSeconds = from && to 
       ? (new Date(to).getTime() - new Date(from).getTime()) / 1000
       : 3600;
-    const totalMinutes = Math.floor(windowSeconds / 60);
-    const rpm = totalMinutes > 0 ? Math.floor(totalRequests / totalMinutes) : 0;
+    const rpm = windowSeconds > 0 ? (Number(totalRequests) * 60) / windowSeconds : 0;
 
     return {
       total_violations: totalViolations.count,
