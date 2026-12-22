@@ -3,10 +3,13 @@ import { MetricsRepository } from '../repositories/metrics.repository';
 import { MetricsSummary, TimeSeriesDataPoint, ServiceDistribution, DetailedMetrics } from '../dto/metrics.dto';
 
 const metricsRepo = new MetricsRepository();
+const SUMMARY_CACHE_TTL_SECONDS = 30;
 
 export class MetricsService {
   async getSummary(from?: string, to?: string): Promise<MetricsSummary> {
-    const cacheKey = `metrics:summary`;
+    const cacheKey = from && to
+      ? `metrics:summary:v2:range:${from}:${to}`
+      : 'metrics:summary:v2:all';
     const cached = await redis.get(cacheKey);
 
     if (cached) {
@@ -14,7 +17,7 @@ export class MetricsService {
     }
 
     const summary = await metricsRepo.getSummary(from, to);
-    await redis.setEx(cacheKey, 3600, JSON.stringify(summary));
+    await redis.setEx(cacheKey, SUMMARY_CACHE_TTL_SECONDS, JSON.stringify(summary));
 
     return summary;
   }
