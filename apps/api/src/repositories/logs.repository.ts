@@ -3,6 +3,16 @@ import { ApiLog } from '../types';
 import { LogsQueryParams } from '../dto/logs.dto';
 import { PaginationMeta } from '../dto/pagination.dto';
 
+function isDateOnly(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+function startOfUtcDay(date: string, daysLater = 0): string {
+  const day = new Date(`${date}T00:00:00.000Z`);
+  day.setUTCDate(day.getUTCDate() + daysLater);
+  return day.toISOString();
+}
+
 export class LogsRepository {
   async findAll(params: LogsQueryParams & { page: number; limit: number }) {
     const { page, limit, service, statusCode, from, to, search } = params;
@@ -20,8 +30,15 @@ export class LogsRepository {
       query = query.orWhere('status_code', statusCode);
     }
 
-    if (from && to) {
-      query = query.whereBetween('created_at', [from, to]);
+    if (from) {
+      query = query.where('created_at', '>=', isDateOnly(from) ? startOfUtcDay(from) : from);
+    }
+
+    if (to) {
+      // A bare end date includes that whole day, so stop just before the next one.
+      query = isDateOnly(to)
+        ? query.where('created_at', '<', startOfUtcDay(to, 1))
+        : query.where('created_at', '<=', to);
     }
 
     if (search) {
