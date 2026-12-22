@@ -9,6 +9,7 @@ import { ErrorTrendChart } from '../components/dashboard/ErrorTrendChart';
 import { ServiceDistributionChart } from '../components/dashboard/ServiceDistributionChart';
 import { DateRangePicker } from '../components/ui/DateRangePicker';
 import { Spinner } from '../components/ui/Spinner';
+import { useDashboardMetrics } from '../hooks/useDashboardMetrics';
 import { api } from '../lib/api';
 
 export default function Dashboard() {
@@ -19,13 +20,7 @@ export default function Dashboard() {
 
   const [dateRange, setDateRange] = useState({ from: fromDefault, to: toDefault });
 
-  const summaryQuery = useQuery({
-    queryKey: ['metrics', 'summary'],
-    queryFn: async () => {
-      const response = await api.get('/metrics/summary');
-      return response.data.data;
-    },
-  });
+  const summaryQuery = useDashboardMetrics(dateRange.from, dateRange.to);
 
   const requestsQuery = useQuery({
     queryKey: ['metrics', 'requests-over-time', dateRange.from, dateRange.to],
